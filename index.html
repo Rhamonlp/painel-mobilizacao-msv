@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mobilização MSV · PAREX Engenharia</title>
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#14264a">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mobilização MSV">
+<link rel="stylesheet" href="msv.css">
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="runtime.js"></script>
+</head>
+<body>
+<div class="px-auth" id="tela-login" hidden>
+  <aside class="px-auth-brand">
+    <img class="px-auth-symbol" src="icon-192.png" alt="">
+    <h2>Controle Gerencial de Mobilização</h2>
+    <p>Projeto MSV · Minaçu/GO</p>
+    <ul>
+      <li><span>●</span>Chegadas, exames e treinamentos em tempo real</li>
+      <li><span>●</span>Radar de gargalos e alertas automáticos</li>
+      <li><span>●</span>Dados sincronizados com a planilha oficial</li>
+    </ul>
+    <small>© PAREX Engenharia</small>
+  </aside>
+  <main class="px-auth-panel">
+    <div class="px-auth-card">
+      <picture><source srcset="parex-logo-branco.png" media="(prefers-color-scheme: dark)"><img class="px-login-logo" src="parex-logo.png" alt="PAREX Engenharia"></picture>
+      <h1>Bem-vindo</h1>
+      <p class="px-auth-sub">Informe seu e-mail autorizado. Você recebe um link de acesso e fica conectado neste aparelho.</p>
+
+      <form class="px-auth-mail" data-login-email>
+        <label class="px-auth-field"><svg class="px-ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 6h16v12H4z M4 7l8 6 8-6"/></svg><input type="email" required placeholder="seu.email@parex.com.br" aria-label="E-mail" autocomplete="email"></label>
+        <button class="px-auth-send" type="submit">Enviar link de acesso</button>
+      </form>
+      <p class="px-auth-msg ok" data-login-enviado hidden>✓ Link enviado. Abra seu e-mail e clique no link para entrar.</p>
+      <p class="px-auth-msg bad" data-login-erro hidden>Não foi possível enviar o link agora. Aguarde alguns minutos e tente de novo.</p>
+      <p class="px-auth-foot"><svg class="px-ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg>Acesso restrito a usuários autorizados pela PAREX.</p>
+    </div>
+  </main>
+</div>
+<div class="px-auth" id="tela-negado" hidden>
+  <aside class="px-auth-brand">
+    <img class="px-auth-symbol" src="icon-192.png" alt="">
+    <h2>Controle Gerencial de Mobilização</h2>
+    <p>Projeto MSV · Minaçu/GO</p>
+    <ul>
+      <li><span>●</span>Chegadas, exames e treinamentos em tempo real</li>
+      <li><span>●</span>Radar de gargalos e alertas automáticos</li>
+      <li><span>●</span>Dados sincronizados com a planilha oficial</li>
+    </ul>
+    <small>© PAREX Engenharia</small>
+  </aside>
+  <main class="px-auth-panel">
+    <div class="px-auth-card">
+      <picture><source srcset="parex-logo-branco.png" media="(prefers-color-scheme: dark)"><img class="px-login-logo" src="parex-logo.png" alt="PAREX Engenharia"></picture>
+      <div class="px-auth-alert">!</div>
+      <h1>Acesso não autorizado</h1>
+      <p class="px-auth-sub">A conta <b data-email></b> ainda não tem permissão para ver o painel.</p>
+      <p class="px-auth-sub">Peça à gerência para incluir este e-mail na lista de usuários autorizados.</p>
+      <button class="px-auth-send" type="button" data-sair>Entrar com outra conta</button>
+    </div>
+  </main>
+</div>
+<div class="px" id="px-app" hidden>
+  <div class="px-top">
+    <div class="px-logo"><picture><source srcset="parex-logo-branco.png" media="(prefers-color-scheme: dark)"><img data-logo src="parex-logo.png" alt="PAREX Engenharia"></picture></div>
+    <div class="px-title">
+      <h1>Controle Gerencial de Mobilização · Projeto MSV</h1>
+      <p>Minaçu/GO · dados da planilha "Mobilização Geral – Projeto MSV – INTEGRADO" (somente leitura)</p>
+    </div>
+    <div class="px-sync">
+      <div class="px-sync-box" id="sync" data-draw="sync" data-source="planilha arquivo">—</div>
+      <button class="px-btn orange" type="button" id="btn-refresh">↻ Atualizar agora</button>
+      <button class="px-btn" type="button" id="btn-relatorio" title="Baixa um Excel com o resumo e todas as listas, respeitando os filtros">⬇ Relatório Excel</button>
+      <span class="px-user"><span data-email></span> <button class="px-btn ghost" type="button" id="btn-config" data-so-gerencia hidden title="Configurações: liberar acesso por e-mail">⚙ Configurações</button> <button class="px-btn ghost" type="button" data-sair>Sair</button></span>
+    </div>
+  </div>
+
+  <nav class="px-nav" aria-label="Páginas">
+    <button type="button" data-go="executivo">Dashboard Executivo</button>
+    <button type="button" data-go="chegadas">Chegadas e Viagens</button>
+    <button type="button" data-go="exames">Exames Admissionais</button>
+    <button type="button" data-go="treinamentos">Treinamentos e Contratação</button>
+    <button type="button" data-go="crachas">Controle de Crachás</button>
+    <button type="button" data-go="gargalos">Radar de Gargalos</button>
+    <button type="button" data-go="funil">Funil de Mobilização</button>
+    <button type="button" data-go="individual">Gestão Individual</button>
+    <button type="button" data-go="analise">Análise por Setor e Função</button>
+    <button type="button" data-go="evolucao">Evolução e Metas</button>
+    <button type="button" data-go="qualidade">Qualidade dos Dados<span class="badge" data-draw="kpi" data-source="qualidade_kpi" data-field="alta" data-row="0" data-fmt="int">—</span></button>
+    <button type="button" data-go="alertas">Alertas<span class="badge" data-draw="kpi" data-source="alertas_kpi" data-field="alta" data-row="0" data-fmt="int">—</span></button>
+    <button type="button" data-go="usuarios" data-so-gerencia hidden>⚙ Configurações</button>
+  </nav>
+
+  <button class="px-filtros-btn" type="button" id="btn-filtros" aria-expanded="false" aria-controls="filtros">⚲ Filtros <span data-draw="factive"></span></button>
+  <div class="px-filters" id="filtros">
+    <label>Setor<select class="dash-select" data-draw="opt" data-dim="setor" data-param="f_setor" data-all="Todos" aria-label="Setor"></select></label>
+    <label>Função<select class="dash-select" data-draw="opt" data-dim="funcao" data-param="f_funcao" data-all="Todas" aria-label="Função"></select></label>
+    <label>Status<select class="dash-select" data-draw="opt" data-dim="status" data-param="f_status" data-all="Todos" aria-label="Status"></select></label>
+    <label>Estado de origem<select class="dash-select" data-draw="opt" data-dim="uf" data-param="f_uf" data-all="Todos" aria-label="Estado de origem"></select></label>
+    <label>Indicação / responsável<select class="dash-select" data-draw="opt" data-dim="indicacao" data-param="f_indic" data-all="Todas" aria-label="Indicação"></select></label>
+    <label>Tipo de mobilização<select class="dash-select" data-draw="opt" data-dim="tipo_mob" data-param="f_tipo" data-all="Todos" aria-label="Tipo de mobilização"></select></label>
+    <label>Chegada de<input type="date" id="f_de" min="2025-01-01" max="2030-12-31" aria-label="Chegada a partir de"></label>
+    <label>até<input type="date" id="f_ate" min="2025-01-01" max="2030-12-31" aria-label="Chegada até"></label>
+    <button class="px-btn ghost" type="button" id="btn-clear">Limpar filtros</button>
+    <span class="px-active" data-draw="factive"></span>
+  </div>
+
+  <main class="px-main">
+    <!-- 1. EXECUTIVO -->
+    <section class="px-page" id="executivo">
+      <header>
+        <div>
+          <h2>Dashboard Executivo</h2>
+          <p class="px-lead">Hoje há <b data-draw="kpi" data-source="kpis" data-field="em_processo" data-row="0" data-fmt="int">—</b> colaboradores em mobilização: <b data-draw="kpi" data-source="kpis" data-field="chegaram" data-row="0" data-fmt="int">—</b> com chegada confirmada em Minaçu, <b data-draw="kpi" data-source="kpis" data-field="chegam_hoje" data-row="0" data-fmt="int">—</b> com chegada prevista para hoje e <b data-draw="kpi" data-source="alertas_kpi" data-field="alta" data-row="0" data-fmt="int">—</b> alertas de alta prioridade.</p>
+        </div>
+      </header>
+      <div class="px-grid px-kpis">
+        <button type="button" class="px-kpi" data-lista="em_processo"><span class="go">ver lista ›</span><div class="lbl">Em processo de mobilização</div><div class="val dash-skeleton" data-draw="kpi" data-source="kpis" data-field="em_processo" data-row="0" data-fmt="int"></div><div class="sub">candidatos ativos sem crachá liberado</div></button>
+        <button type="button" class="px-kpi ok" data-lista="mobilizados"><span class="go">ver lista ›</span><div class="lbl">Já mobilizados</div><div class="val dash-skeleton" data-draw="kpi" data-source="kpis" data-field="mobilizados" data-row="0" data-fmt="int"></div><div class="sub">aba EFETIVO, crachá liberado</div></button>
+        <button type="button" class="px-kpi ok" data-lista="chegaram"><span class="go">ver lista ›</span><div class="lbl">Já chegaram em Minaçu</div><div class="val dash-skeleton" data-draw="kpi" data-source="kpis" data-field="chegaram" data-row="0" data-fmt="int"></div><div class="sub">locais + chegada confirmada por exame</div></button>
+        <button type="button" class="px-kpi accent" data-lista="nao_chegaram"><span class="go">ver lista ›</span><div class="lbl">Ainda não chegaram</div><div class="val dash-skeleton" data-draw="kpi" data-source="kpis" data-field="nao_chegaram" data-row="0" data-fmt="int"></div><div class="sub">em processo, sem chegada confirmada</div></button>
+        <button type="button" class="px-kpi warn" data-lista="aguard_exame"><span class="go">ver lista ›</span><div class="lbl">Aguardando exame admissional</div><div class="val dash-skeleton" data-draw="kpi" data-source="kpis" data-field="aguard_exame" data-row="0" data-fmt="int"></div><div class="sub">chegada prevista até hoje, sem exame</div></button>
+        <button type="button" class="px-kpi" data-lista="aguard_trein"><span class="go">ver lista ›</span><div class="lbl">Aguardando treinamento</div><div class="val dash-skeleton" data-draw="kpi" data-source="kpis" data-field="aguard_trein" data-row="0" data-fmt="int"></div><div class="sub">exame feito, treinamento não iniciado</div></button>
+        <button type="button" class="px-kpi accent" data-lista="cracha_pendente"><span class="go">ver lista ›</span><div class="lbl">Solicitação de crachá pendente</div><div class="val dash-skeleton" data-draw="kpi" data-source="kpis" data-field="cracha_pendente" data-row="0" data-fmt="int"></div><div class="sub">PAREX: atrasada ou para hoje</div></button>
+        <button type="button" class="px-kpi client" data-lista="cracha_cliente"><span class="go">ver lista ›</span><div class="lbl">Aguardando liberação do cliente</div><div class="val dash-skeleton" data-draw="kpi" data-source="kpis" data-field="cracha_cliente" data-row="0" data-fmt="int"></div><div class="sub">crachá solicitado, sem liberação</div></button>
+        <button type="button" class="px-kpi ok" data-lista="cracha_liberado"><span class="go">ver lista ›</span><div class="lbl">Crachás liberados</div><div class="val dash-skeleton" data-draw="kpi" data-source="kpis" data-field="cracha_liberado" data-row="0" data-fmt="int"></div><div class="sub">no ciclo atual (aba MOBILIZAÇÃO)</div></button>
+        <button type="button" class="px-kpi bad" data-lista="criticos"><span class="go">ver lista ›</span><div class="lbl">Processos atrasados ou críticos</div><div class="val dash-skeleton" data-draw="kpi" data-source="kpis" data-field="criticos" data-row="0" data-fmt="int"></div><div class="sub">radar de gargalos</div></button>
+      </div>
+      <div class="px-row">
+        <div class="px-card" id="exec-etapas">
+          <h3>Onde estão os colaboradores</h3>
+          <p class="hint">Etapa atual de cada colaborador. Clique numa barra para ver a lista.</p>
+          <div class="px-chart" data-draw="hbar" data-source="por_etapa" data-label="etapa" data-value="pessoas" data-keep-order="1" data-lista-prefix="etapa:"></div>
+        </div>
+        <div class="px-card" id="exec-chegadas">
+          <h3>Chegadas previstas × confirmadas</h3>
+          <p class="hint">Últimos 14 dias e próximos 7. Confirmada = exame registrado.</p>
+          <div class="px-legend"><span><i style="background:var(--px-navy)"></i>Previstas</span><span><i style="background:var(--px-orange)"></i>Confirmadas</span></div>
+          <div class="px-chart" id="ch-exec" data-draw="cols" data-source="chegadas_dia" data-series="previstas,confirmadas" data-from="-14" data-to="7"></div>
+        </div>
+      </div>
+      <div class="px-row">
+        <div class="px-card" id="exec-alertas">
+          <h3>Alertas de alta prioridade</h3>
+          <p class="hint">Clique para abrir o registro do colaborador.</p>
+          <div class="px-tablewrap" style="max-height:360px">
+            <table class="px-table" id="t_exec_alertas" data-source="alertas" data-row-key="id" data-filter="alta" data-person="1">
+              <thead><tr><th data-field="nome">Colaborador</th><th data-field="tipo">Alerta</th><th data-field="dias" data-fmt="int">Dias</th></tr></thead>
+              <tbody data-draw="tbl"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="px-card" id="exec-radar">
+          <h3>Radar de gargalos</h3>
+          <p class="hint">Colaboradores por classificação de demora.</p>
+          <div class="px-chart" data-draw="hbar" data-source="gargalo_kpi" data-label="classe" data-value="pessoas" data-keep-order="1" data-colorby="1" data-lista-prefix="garg:"></div>
+        </div>
+      </div>
+      <details class="px-def">
+        <summary>Como os indicadores são calculados</summary>
+        <ul>
+          <li><b>Fonte:</b> a planilha de mobilização no Google Sheets. Um script da própria planilha envia os dados ao banco do painel a cada 5 minutos e logo após cada edição; o painel confere se há dados novos a cada minuto. Nada é escrito na planilha.</li>
+          <li><b>Em processo:</b> linhas da aba MOBILIZAÇÃO, sem desistentes/reprovados e sem crachá liberado. <b>Já mobilizados:</b> aba EFETIVO com crachá LIBERADO (não há nomes em comum com a MOBILIZAÇÃO).</li>
+          <li><b>Chegada confirmada:</b> a planilha tem uma só data de chegada (CHEGADA EM MINAÇU). Como o exame é feito no dia da chegada, a chegada conta como confirmada quando há EXAME ADMISSIONAL registrado; colaboradores locais contam como chegados.</li>
+          <li><b>Chegada prevista vencida:</b> a data de chegada já passou e não há exame registrado, ou seja, não chegou ou chegou e não fez exame (a validar).</li>
+          <li><b>Status:</b> a mesma regra da coluna STATUS da planilha, recalculada com a data de hoje.</li>
+          <li><b>Tipo de mobilização:</b> derivado da coluna PASSAGEM SOLICITADA (local, com passagem, por conta própria, a definir). A planilha não tem coluna de responsável; o filtro usa INDICAÇÃO CURRÍCULO.</li>
+          <li><b>Dias sem movimentação:</b> dias desde a data mais recente já ocorrida entre currículo, contato, CPF, passagem, viagem, chegada, exame, contratação, treinamentos e crachá. Quem tem uma próxima etapa agendada fica "Normal"; crachá solicitado fica "Aguardando cliente".</li>
+          <li><b>Treinamentos e crachá:</b> datas do CRONOGRAMA SSMA (início, conclusão prevista ou efetiva, previsão de solicitação) e da MOBILIZAÇÃO (solicitação e liberação).</li>
+          <li>Onde falta informação, aparece "Sem informação" ou "—"; nenhuma data é inventada.</li>
+        </ul>
+      </details>
+    </section>
+
+    <!-- 2. CHEGADAS -->
+    <section class="px-page" id="chegadas" hidden>
+      <header><div><h2>Chegadas e Viagens</h2><p class="px-lead">Acompanhamento das chegadas em Minaçu pelas datas da planilha.</p></div></header>
+      <div class="px-grid px-kpis">
+        <div class="px-kpi static accent"><div class="lbl">Cumprimento das chegadas previstas</div><div class="val dash-skeleton" data-draw="kpi" data-source="chegadas_kpi" data-field="cumprimento" data-row="0" data-fmt="pct"></div><div class="sub">previstas até ontem com chegada confirmada</div></div>
+        <button type="button" class="px-kpi" data-lista="previstas_vencidas"><span class="go">ver lista ›</span><div class="lbl">Chegadas previstas até ontem</div><div class="val dash-skeleton" data-draw="kpi" data-source="chegadas_kpi" data-field="previstas_vencidas" data-row="0" data-fmt="int"></div><div class="sub">sem locais</div></button>
+        <button type="button" class="px-kpi ok" data-lista="confirmadas"><span class="go">ver lista ›</span><div class="lbl">Confirmadas</div><div class="val dash-skeleton" data-draw="kpi" data-source="chegadas_kpi" data-field="confirmadas" data-row="0" data-fmt="int"></div><div class="sub">com exame registrado</div></button>
+        <button type="button" class="px-kpi bad" data-lista="chegada_vencida"><span class="go">ver lista ›</span><div class="lbl">Deveriam ter chegado</div><div class="val dash-skeleton" data-draw="kpi" data-source="chegadas_kpi" data-field="nao_confirmadas" data-row="0" data-fmt="int"></div><div class="sub">data passou, sem exame registrado</div></button>
+        <button type="button" class="px-kpi" data-lista="a_caminho"><span class="go">ver lista ›</span><div class="lbl">Chegadas a partir de hoje</div><div class="val dash-skeleton" data-draw="kpi" data-source="chegadas_kpi" data-field="a_caminho" data-row="0" data-fmt="int"></div><div class="sub">ainda não confirmadas</div></button>
+      </div>
+      <div class="px-row">
+        <div class="px-card wide" id="chegadas-grafico">
+          <header style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+            <div><h3>Chegadas previstas × confirmadas</h3><p class="hint" style="margin:0">Prevista: CHEGADA EM MINAÇU. Confirmada: data do exame admissional.</p></div>
+            <div class="px-seg" role="group" aria-label="Agrupar por"><button type="button" data-gran="dia" aria-pressed="true">Por dia</button><button type="button" data-gran="semana" aria-pressed="false">Por semana</button></div>
+          </header>
+          <div class="px-legend" style="margin-top:10px"><span><i style="background:var(--px-navy)"></i>Previstas</span><span><i style="background:var(--px-orange)"></i>Confirmadas</span></div>
+          <div class="px-chart" id="ch-cheg" data-draw="cols" data-source="chegadas_dia" data-series="previstas,confirmadas" data-from="-28" data-to="10" data-granular="1"></div>
+        </div>
+      </div>
+      <div class="px-card" id="pendentes" style="margin-bottom:14px">
+        <h3>COLABORADORES PENDENTES DE CHEGADA</h3>
+        <p class="hint">Em processo e sem chegada confirmada. No prazo: chegada futura · Atenção: prevista para hoje · Atrasado: 1 a <span data-draw="kpi" data-source="limites_vivos" data-field="chegada_critico_menos1" data-row="0" data-fmt="int">—</span> dia(s) · Crítico: <span data-draw="kpi" data-source="limites_vivos" data-field="chegada_critico" data-row="0" data-fmt="int">—</span> dias ou mais.</p>
+        <p class="px-count" data-draw="tblcount" data-for="t_pend"></p>
+        <div class="px-tablewrap">
+          <table class="px-table" id="t_pend" data-source="colab_f" data-row-key="nome" data-filter="pendentes" data-sort="dias_atraso_chegada:desc" data-person="1">
+            <thead><tr><th data-field="nome">Nome</th><th data-field="funcao">Função</th><th data-field="setor">Setor</th><th data-field="cidade">Cidade</th><th data-field="chegada_prev" data-fmt="date">Chegada prevista</th><th data-field="dias_atraso_chegada" data-fmt="int">Dias de atraso</th><th data-field="class_chegada" data-fmt="pill">Classificação</th><th data-field="sit_passagem" data-fmt="pill">Passagem</th><th data-field="prev_exame" data-fmt="date">Previsão de exame</th><th data-field="status">Status</th><th data-field="ult_mov_etapa">Última movimentação</th><th data-field="ult_mov" data-fmt="date">Em</th></tr></thead>
+            <tbody data-draw="tbl"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="px-card" id="controle-chegada">
+        <h3>Controle de chegada em Minaçu</h3>
+        <p class="hint">Todos os colaboradores com viagem ou chegada registrada.</p>
+        <p class="px-count" data-draw="tblcount" data-for="t_cheg"></p>
+        <div class="px-tablewrap">
+          <table class="px-table" id="t_cheg" data-source="colab_f" data-row-key="nome" data-filter="chegadas" data-sort="chegada_prev:desc" data-person="1">
+            <thead><tr><th data-field="nome">Nome</th><th data-field="funcao">Função</th><th data-field="setor">Setor</th><th data-field="cidade">Cidade de origem</th><th data-field="tipo_mob">Tipo</th><th data-field="chegada_prev" data-fmt="date">Chegada prevista</th><th data-field="hora_chegada">Hora</th><th data-field="chegada_conf" data-fmt="date">Chegada confirmada</th><th data-field="dias_atraso_chegada" data-fmt="int">Dias de atraso</th><th data-field="sit_passagem" data-fmt="pill">Passagem</th><th data-field="sit_exame" data-fmt="pill">Exame</th><th data-field="status">Status</th></tr></thead>
+            <tbody data-draw="tbl"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. EXAMES -->
+    <section class="px-page" id="exames" hidden>
+      <header><div><h2>Exames Admissionais</h2><p class="px-lead">Quem está parado esperando exame. Pela regra do projeto, o exame é feito no dia da chegada.</p></div></header>
+      <div class="px-grid px-kpis">
+        <button type="button" class="px-kpi warn" data-lista="aguard_exame"><span class="go">ver lista ›</span><div class="lbl">Aguardando exame</div><div class="val dash-skeleton" data-draw="kpi" data-source="exames_kpi" data-field="aguardando" data-row="0" data-fmt="int"></div><div class="sub">chegada até hoje (ou local aprovado), sem exame</div></button>
+        <button type="button" class="px-kpi" data-lista="exame_agendado"><span class="go">ver lista ›</span><div class="lbl">Exame agendado</div><div class="val dash-skeleton" data-draw="kpi" data-source="exames_kpi" data-field="agendados" data-row="0" data-fmt="int"></div><div class="sub">no dia da chegada prevista</div></button>
+        <button type="button" class="px-kpi ok" data-lista="exame_realizado"><span class="go">ver lista ›</span><div class="lbl">Exame realizado</div><div class="val dash-skeleton" data-draw="kpi" data-source="exames_kpi" data-field="realizados" data-row="0" data-fmt="int"></div><div class="sub">data de exame registrada</div></button>
+        <button type="button" class="px-kpi client" data-lista="exame_resultado"><span class="go">ver lista ›</span><div class="lbl">Aguardando resultado (ASO)</div><div class="val dash-skeleton" data-draw="kpi" data-source="exames_kpi" data-field="aguard_resultado" data-row="0" data-fmt="int"></div><div class="sub">exame feito, ainda sem contratação</div></button>
+        <button type="button" class="px-kpi bad" data-lista="exame_atrasado"><span class="go">ver lista ›</span><div class="lbl">Exame atrasado</div><div class="val dash-skeleton" data-draw="kpi" data-source="exames_kpi" data-field="atrasados" data-row="0" data-fmt="int"></div><div class="sub">chegada já passou e sem exame</div></button>
+        <div class="px-kpi static"><div class="lbl">Tempo médio de espera</div><div class="val dash-skeleton" data-draw="kpi" data-source="exames_kpi" data-field="espera_media" data-row="0" data-fmt="dias"></div><div class="sub">da chegada prevista ao exame</div></div>
+      </div>
+      <div class="px-card" id="tabela-exames">
+        <h3>Controle de exames admissionais</h3>
+        <p class="hint">Vermelho: chegou (ou deveria ter chegado) e continua sem exame registrado.</p>
+        <p class="px-count" data-draw="tblcount" data-for="t_exam"></p>
+        <div class="px-tablewrap">
+          <table class="px-table" id="t_exam" data-source="colab_f" data-row-key="nome" data-filter="exames" data-sort="dias_aguard_exame:desc" data-person="1">
+            <thead><tr><th data-field="nome">Nome</th><th data-field="funcao">Função</th><th data-field="cidade">Cidade</th><th data-field="chegada_prev" data-fmt="date">Chegada em Minaçu</th><th data-field="prev_exame" data-fmt="date">Data prevista do exame</th><th data-field="exame" data-fmt="date">Data efetiva do exame</th><th data-field="dias_aguard_exame" data-fmt="int">Dias aguardando</th><th data-field="consulta_cpf" data-fmt="pill">Consulta de CPF</th><th data-field="sit_exame" data-fmt="pill">Situação do exame</th><th data-field="ult_mov_etapa">Última movimentação</th><th data-field="ult_mov" data-fmt="date">Em</th></tr></thead>
+            <tbody data-draw="tbl"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. TREINAMENTOS -->
+    <section class="px-page" id="treinamentos" hidden>
+      <header><div><h2>Treinamentos e Contratação</h2><p class="px-lead">Da liberação do exame à conclusão dos treinamentos, pelo CRONOGRAMA SSMA.</p></div></header>
+      <div class="px-grid px-kpis">
+        <button type="button" class="px-kpi client" data-lista="exame_resultado"><span class="go">ver lista ›</span><div class="lbl">Aguardando contratação</div><div class="val dash-skeleton" data-draw="kpi" data-source="trein_kpi" data-field="aguard_contratacao" data-row="0" data-fmt="int"></div><div class="sub">exame feito, sem data de contratação</div></button>
+        <button type="button" class="px-kpi ok" data-lista="contratados"><span class="go">ver lista ›</span><div class="lbl">Contratados</div><div class="val dash-skeleton" data-draw="kpi" data-source="trein_kpi" data-field="contratados" data-row="0" data-fmt="int"></div><div class="sub">data de contratação até hoje</div></button>
+        <button type="button" class="px-kpi warn" data-lista="trein_aguard"><span class="go">ver lista ›</span><div class="lbl">Aguardando início</div><div class="val dash-skeleton" data-draw="kpi" data-source="trein_kpi" data-field="aguard_inicio" data-row="0" data-fmt="int"></div><div class="sub">contratados, início futuro</div></button>
+        <button type="button" class="px-kpi" data-lista="trein_em"><span class="go">ver lista ›</span><div class="lbl">Em treinamento</div><div class="val dash-skeleton" data-draw="kpi" data-source="trein_kpi" data-field="em_treinamento" data-row="0" data-fmt="int"></div><div class="sub">entre início e conclusão</div></button>
+        <button type="button" class="px-kpi ok" data-lista="trein_conc"><span class="go">ver lista ›</span><div class="lbl">Treinamentos concluídos</div><div class="val dash-skeleton" data-draw="kpi" data-source="trein_kpi" data-field="concluidos" data-row="0" data-fmt="int"></div><div class="sub">conclusão até ontem</div></button>
+      </div>
+      <div class="px-row">
+        <div class="px-card wide" id="trein-grafico">
+          <h3>Inícios e conclusões de treinamento por dia</h3>
+          <p class="hint">Previstos pelo CRONOGRAMA SSMA para quem já fez exame.</p>
+          <div class="px-legend"><span><i style="background:var(--px-navy)"></i>Inícios</span><span><i style="background:var(--px-orange)"></i>Conclusões</span></div>
+          <div class="px-chart" id="ch-trein" data-draw="cols" data-source="trein_dia" data-series="inicios,conclusoes" data-from="-14" data-to="21"></div>
+        </div>
+      </div>
+      <div class="px-card" id="tabela-trein">
+        <h3>Contratação e treinamentos</h3>
+        <p class="px-count" data-draw="tblcount" data-for="t_trein"></p>
+        <div class="px-tablewrap">
+          <table class="px-table" id="t_trein" data-source="colab_f" data-row-key="nome" data-filter="trein" data-sort="conclusao_trein:asc" data-person="1">
+            <thead><tr><th data-field="nome">Nome</th><th data-field="funcao">Função</th><th data-field="setor">Setor</th><th data-field="exame" data-fmt="date">Exame</th><th data-field="contratacao" data-fmt="date">Contratação</th><th data-field="inicio_trein" data-fmt="date">Início dos treinamentos</th><th data-field="conclusao_trein" data-fmt="date">Conclusão</th><th data-field="sit_trein" data-fmt="pill">Situação</th><th data-field="situacao_cronograma">Situação no cronograma</th></tr></thead>
+            <tbody data-draw="tbl"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. CRACHÁS -->
+    <section class="px-page" id="crachas" hidden>
+      <header><div><h2>Controle de Crachás</h2><p class="px-lead">Quem está com a responsabilidade: <span class="pill late">PAREX</span> solicitar o crachá · <span class="pill client">Cliente</span> avaliar e liberar.</p></div></header>
+      <div class="px-grid px-kpis">
+        <button type="button" class="px-kpi accent" data-lista="cracha_nao_solic"><span class="go">ver lista ›</span><div class="lbl">Ainda não solicitados (PAREX)</div><div class="val dash-skeleton" data-draw="kpi" data-source="cracha_kpi" data-field="nao_solicitados" data-row="0" data-fmt="int"></div><div class="sub">contratados sem solicitação</div></button>
+        <button type="button" class="px-kpi bad" data-lista="cracha_atrasadas"><span class="go">ver lista ›</span><div class="lbl">Solicitações atrasadas (PAREX)</div><div class="val dash-skeleton" data-draw="kpi" data-source="cracha_kpi" data-field="atrasadas" data-row="0" data-fmt="int"></div><div class="sub">previsão de solicitação vencida</div></button>
+        <button type="button" class="px-kpi" data-lista="cracha_solic"><span class="go">ver lista ›</span><div class="lbl">Crachás solicitados</div><div class="val dash-skeleton" data-draw="kpi" data-source="cracha_kpi" data-field="solicitados" data-row="0" data-fmt="int"></div><div class="sub">com data de solicitação</div></button>
+        <button type="button" class="px-kpi client" data-lista="cracha_aval"><span class="go">ver lista ›</span><div class="lbl">Aguardando avaliação do cliente</div><div class="val dash-skeleton" data-draw="kpi" data-source="cracha_kpi" data-field="aguard_avaliacao" data-row="0" data-fmt="int"></div><div class="sub">dentro da previsão de liberação</div></button>
+        <button type="button" class="px-kpi client" data-lista="cracha_lib_atras"><span class="go">ver lista ›</span><div class="lbl">Aguardando liberação (prazo vencido)</div><div class="val dash-skeleton" data-draw="kpi" data-source="cracha_kpi" data-field="aguard_liberacao" data-row="0" data-fmt="int"></div><div class="sub">previsão de liberação já passou</div></button>
+        <button type="button" class="px-kpi ok" data-lista="cracha_liberado"><span class="go">ver lista ›</span><div class="lbl">Crachás liberados</div><div class="val dash-skeleton" data-draw="kpi" data-source="cracha_kpi" data-field="liberados" data-row="0" data-fmt="int"></div><div class="sub">liberação registrada</div></button>
+        <div class="px-kpi static"><div class="lbl">Conclusão → solicitação</div><div class="val dash-skeleton" data-draw="kpi" data-source="cracha_kpi" data-field="media_conc_solic" data-row="0" data-fmt="dias"></div><div class="sub">tempo médio</div></div>
+        <div class="px-kpi static"><div class="lbl">Solicitação → liberação</div><div class="val dash-skeleton" data-draw="kpi" data-source="cracha_kpi" data-field="media_solic_lib" data-row="0" data-fmt="dias"></div><div class="sub">tempo médio</div></div>
+      </div>
+      <div class="px-card" id="tabela-crachas">
+        <h3>Gestão de crachás</h3>
+        <p class="px-count" data-draw="tblcount" data-for="t_cracha"></p>
+        <div class="px-tablewrap">
+          <table class="px-table" id="t_cracha" data-source="colab_f" data-row-key="nome" data-filter="crachas" data-sort="prev_solic:asc" data-person="1">
+            <thead><tr><th data-field="nome">Nome</th><th data-field="funcao">Função</th><th data-field="setor">Setor</th><th data-field="conclusao_trein" data-fmt="date">Conclusão dos treinamentos</th><th data-field="prev_solic" data-fmt="date">Previsão de solicitação</th><th data-field="solic" data-fmt="date">Solicitação</th><th data-field="prev_lib" data-fmt="date">Previsão de liberação</th><th data-field="lib" data-fmt="date">Liberação</th><th data-field="dias_aguard_cliente" data-fmt="int">Dias aguardando cliente</th><th data-field="resp_cracha" data-fmt="pill">Responsável</th><th data-field="sit_cracha" data-fmt="pill">Situação</th></tr></thead>
+            <tbody data-draw="tbl"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. GARGALOS -->
+    <section class="px-page" id="gargalos" hidden>
+      <header><div><h2>Radar de Gargalos da Mobilização</h2><p class="px-lead">Dias desde a última movimentação relevante, classificados pelos limites da gerência.</p></div></header>
+      <div class="px-grid px-kpis">
+        <button type="button" class="px-kpi ok" data-lista="garg:Normal"><span class="go">ver lista ›</span><div class="lbl">Normal</div><div class="val dash-skeleton" data-draw="kpi" data-source="gargalo_kpi" data-field="pessoas" data-where="classe=Normal" data-fmt="int"></div><div class="sub">no prazo ou com etapa agendada</div></button>
+        <button type="button" class="px-kpi warn" data-lista="garg:Atenção"><span class="go">ver lista ›</span><div class="lbl">Atenção</div><div class="val dash-skeleton" data-draw="kpi" data-source="gargalo_kpi" data-field="pessoas" data-where="classe=Aten%C3%A7%C3%A3o" data-fmt="int"></div><div class="sub">começando a demorar</div></button>
+        <button type="button" class="px-kpi accent" data-lista="garg:Atrasado"><span class="go">ver lista ›</span><div class="lbl">Atrasado</div><div class="val dash-skeleton" data-draw="kpi" data-source="gargalo_kpi" data-field="pessoas" data-where="classe=Atrasado" data-fmt="int"></div><div class="sub">acima do prazo esperado</div></button>
+        <button type="button" class="px-kpi bad" data-lista="garg:Crítico"><span class="go">ver lista ›</span><div class="lbl">Crítico</div><div class="val dash-skeleton" data-draw="kpi" data-source="gargalo_kpi" data-field="pessoas" data-where="classe=Cr%C3%ADtico" data-fmt="int"></div><div class="sub">parado há tempo excessivo</div></button>
+        <button type="button" class="px-kpi client" data-lista="garg:Aguardando cliente"><span class="go">ver lista ›</span><div class="lbl">Aguardando cliente</div><div class="val dash-skeleton" data-draw="kpi" data-source="gargalo_kpi" data-field="pessoas" data-where="classe=Aguardando%20cliente" data-fmt="int"></div><div class="sub">não conta como atraso da PAREX</div></button>
+      </div>
+      <div class="px-row">
+        <div class="px-card" id="limites">
+          <h3>Parâmetros da gerência</h3>
+          <p class="hint">Dias sem movimentação para cada classificação. Os valores salvos valem para todos que abrem o painel; só usuários com perfil de gerência podem salvar.</p>
+          <div class="px-cfg">
+            <label>Atenção a partir de (dias)<input type="number" id="lim_atencao" min="1" max="90" step="1"></label>
+            <label>Atrasado a partir de (dias)<input type="number" id="lim_atrasado" min="1" max="90" step="1"></label>
+            <label>Crítico a partir de (dias)<input type="number" id="lim_critico" min="1" max="120" step="1"></label>
+            <label>Alerta de crachá com cliente (dias)<input type="number" id="lim_cliente" min="1" max="90" step="1"></label>
+            <label>Chegada crítica após (dias)<input type="number" id="lim_chegada" min="1" max="60" step="1"></label>
+            <button class="px-btn" type="button" id="btn-lim" data-so-gerencia>Salvar parâmetros</button>
+          </div>
+          <p class="px-msg ok" id="lim_ok" hidden>Parâmetros salvos. O painel já foi recalculado.</p>
+          <p class="px-msg bad" id="lim_bad" hidden>Não foi salvo. Só a gerência pode alterar os parâmetros, e os valores precisam crescer de Atenção para Crítico.</p>
+        </div>
+        <div class="px-card" id="garg-etapas">
+          <h3>Parados por etapa</h3>
+          <p class="hint">Na etapa atual há tantos dias quanto o limite de atenção ou mais.</p>
+          <div class="px-chart" data-draw="hbar" data-source="por_etapa" data-label="etapa" data-value="parados" data-keep-order="1" data-color="orange" data-lista-prefix="parado:"></div>
+        </div>
+      </div>
+      <div class="px-card" id="tabela-gargalos">
+        <h3>Colaboradores por tempo sem movimentação</h3>
+        <p class="px-count" data-draw="tblcount" data-for="t_garg"></p>
+        <div class="px-tablewrap">
+          <table class="px-table" id="t_garg" data-source="colab_f" data-row-key="nome" data-filter="gargalos" data-sort="dias_sem_mov:desc" data-person="1">
+            <thead><tr><th data-field="nome">Nome</th><th data-field="funcao">Função</th><th data-field="setor">Setor</th><th data-field="etapa">Etapa atual</th><th data-field="ult_mov_etapa">Última movimentação</th><th data-field="ult_mov" data-fmt="date">Em</th><th data-field="dias_sem_mov" data-fmt="int">Dias sem movimentação</th><th data-field="gargalo" data-fmt="pill">Classificação</th><th data-field="motivo" data-wrap="1">Motivo / próxima etapa</th></tr></thead>
+            <tbody data-draw="tbl"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. FUNIL -->
+    <section class="px-page" id="funil" hidden>
+      <header><div><h2>Funil de Mobilização</h2><p class="px-lead">Quantos alcançaram cada etapa, a conversão entre etapas e quantos estão parados em cada uma.</p></div></header>
+      <div class="px-card" id="funil-grafico" style="margin-bottom:14px">
+        <div class="px-legend"><span><i style="background:var(--px-navy)"></i>Alcançaram a etapa</span><span><i style="background:var(--px-orange)"></i>Estão nesta etapa</span></div>
+        <div data-draw="funnel" data-source="funil" class="px-chart"></div>
+      </div>
+      <div class="px-card" id="funil-tabela">
+        <h3>Etapas</h3>
+        <div class="px-tablewrap">
+          <table class="px-table" id="t_funil" data-source="funil" data-row-key="etapa" data-filter="all" data-sort="ordem:asc">
+            <thead><tr><th data-field="ordem" data-fmt="int">#</th><th data-field="etapa">Etapa</th><th data-field="alcancaram" data-fmt="int">Alcançaram</th><th data-field="conversao" data-fmt="pct">Conversão da etapa anterior</th><th data-field="na_etapa" data-fmt="int">Nesta etapa agora</th><th data-field="parados" data-fmt="int">Parados</th></tr></thead>
+            <tbody data-draw="tbl"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. INDIVIDUAL -->
+    <section class="px-page" id="individual" hidden>
+      <header><div><h2>Gestão Individual de Mobilização</h2><p class="px-lead">Pesquise um colaborador para ver a linha do tempo completa do processo.</p></div></header>
+      <div class="px-search">
+        <input type="search" id="busca" list="lista-nomes" placeholder="Digite o nome do colaborador…" aria-label="Buscar colaborador" autocomplete="off">
+        <datalist id="lista-nomes" data-draw="nomes"></datalist>
+        <button class="px-btn" type="button" id="btn-busca">Abrir</button>
+      </div>
+      <div class="px-person">
+        <div class="px-card" id="pessoa-dados">
+          <h3>Dados do colaborador</h3>
+          <div data-draw="pessoa_fatos" data-source="colab"></div>
+          <h3 style="margin-top:16px">Alertas</h3>
+          <div data-draw="pessoa_alertas" data-source="alertas"></div>
+        </div>
+        <div class="px-card" id="pessoa-cadastro">
+          <h3>Cadastro (planilha de contratação)</h3>
+          <div data-draw="pessoa_dados" data-source="pessoais"></div>
+        </div>
+        <div class="px-card px-span2" id="pessoa-linha">
+          <h3>Linha do tempo</h3>
+          <p class="hint">Verde: concluída · Laranja: etapa atual · Tracejado: prevista · Vermelho: prevista e vencida sem registro.</p>
+          <div data-draw="pessoa_tl" data-source="colab"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 10. ANÁLISE -->
+    <section class="px-page" id="analise" hidden>
+      <header><div><h2>Análise por Setor e Função</h2><p class="px-lead">Onde estão as pendências. Clique numa barra para filtrar o painel inteiro.</p></div></header>
+      <div class="px-row">
+        <div class="px-card" id="an-setor"><h3>Pendentes de chegada por setor</h3><p class="hint">Em processo e sem chegada confirmada.</p>
+          <div class="px-chart" data-draw="hbar" data-source="agg_setor" data-label="grupo" data-value="pendentes_chegada" data-param="f_setor"></div></div>
+        <div class="px-card" id="an-funcao"><h3>Funções com mais pendências (15 maiores)</h3><p class="hint">Pendentes de chegada por função.</p>
+          <div class="px-chart" data-draw="hbar" data-source="agg_funcao" data-label="grupo" data-value="pendentes_chegada" data-limit="15" data-param="f_funcao"></div></div>
+      </div>
+      <div class="px-row">
+        <div class="px-card" id="an-atraso"><h3>Atrasados ou críticos por setor</h3><p class="hint">Radar de gargalos.</p>
+          <div class="px-chart" data-draw="hbar" data-source="agg_setor" data-label="grupo" data-value="atrasados" data-color="bad" data-param="f_setor"></div></div>
+        <div class="px-card" id="an-uf"><h3>Em processo por estado de origem</h3><p class="hint">UF tirada da coluna CIDADE.</p>
+          <div class="px-chart" data-draw="hbar" data-source="agg_uf" data-label="grupo" data-value="total" data-param="f_uf"></div></div>
+      </div>
+      <div class="px-row">
+        <div class="px-card" id="an-indic"><h3>Por indicação de currículo</h3><p class="hint">Em processo, por quem indicou.</p>
+          <div class="px-chart" data-draw="hbar" data-source="agg_indicacao" data-label="grupo" data-value="total" data-limit="15" data-param="f_indic"></div></div>
+        <div class="px-card" id="an-tipo"><h3>Por tipo de mobilização</h3><p class="hint">Em processo.</p>
+          <div class="px-chart" data-draw="hbar" data-source="agg_tipo" data-label="grupo" data-value="total" data-param="f_tipo"></div></div>
+      </div>
+      <div class="px-card" id="an-resp" data-so-gerencia hidden>
+        <h3>Pendências por responsável (RESP)</h3>
+        <p class="hint">Responsável da coluna RESP da planilha de contratação (aba GERAL), cruzado pelo nome. Colaboradores em processo, sem crachá liberado.</p>
+        <p class="px-count" data-draw="tblcount" data-for="t_resp"></p>
+        <div class="px-tablewrap">
+          <table class="px-table" id="t_resp" data-source="agg_resp" data-row-key="grupo" data-filter="all" data-sort="criticos:desc">
+            <thead><tr><th data-field="grupo">Responsável</th><th data-field="total" data-fmt="int">Em processo</th><th data-field="pendentes_chegada" data-fmt="int">Não chegaram</th><th data-field="a_validar" data-fmt="int">Chegada a validar</th><th data-field="aguard_exame" data-fmt="int">Aguardando exame</th><th data-field="atrasados" data-fmt="int">Atrasados</th><th data-field="criticos" data-fmt="int">Críticos</th><th data-field="cracha_parex" data-fmt="int">Crachá PAREX pendente</th></tr></thead>
+            <tbody data-draw="tbl"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="px-card" id="an-tabela">
+        <h3>Resumo por função</h3>
+        <div class="px-tablewrap">
+          <table class="px-table" id="t_func" data-source="agg_funcao" data-row-key="grupo" data-filter="all" data-sort="pendentes_chegada:desc">
+            <thead><tr><th data-field="grupo">Função</th><th data-field="total" data-fmt="int">Em processo</th><th data-field="pendentes_chegada" data-fmt="int">Pendentes de chegada</th><th data-field="aguard_exame" data-fmt="int">Aguardando exame</th><th data-field="atrasados" data-fmt="int">Atrasados/críticos</th></tr></thead>
+            <tbody data-draw="tbl"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 11. ALERTAS -->
+    <section class="px-page" id="alertas" hidden>
+      <header><div><h2>Alertas Gerenciais</h2><p class="px-lead"><b data-draw="kpi" data-source="alertas_kpi" data-field="pessoas" data-row="0" data-fmt="int">—</b> colaboradores com pelo menos um alerta. Clique para abrir o registro.</p></div>
+        <div class="px-seg" role="group" aria-label="Prioridade"><button type="button" data-nivel="" aria-pressed="true">Todas</button><button type="button" data-nivel="Alta" aria-pressed="false">Alta</button><button type="button" data-nivel="Média" aria-pressed="false">Média</button><button type="button" data-nivel="Baixa" aria-pressed="false">Baixa</button></div>
+      </header>
+      <div class="px-grid px-kpis">
+        <div class="px-kpi static bad"><div class="lbl">Prioridade alta</div><div class="val dash-skeleton" data-draw="kpi" data-source="alertas_kpi" data-field="alta" data-row="0" data-fmt="int"></div><div class="sub">ação imediata</div></div>
+        <div class="px-kpi static warn"><div class="lbl">Prioridade média</div><div class="val dash-skeleton" data-draw="kpi" data-source="alertas_kpi" data-field="media" data-row="0" data-fmt="int"></div><div class="sub">acompanhar</div></div>
+        <div class="px-kpi static"><div class="lbl">Prioridade baixa</div><div class="val dash-skeleton" data-draw="kpi" data-source="alertas_kpi" data-field="baixa" data-row="0" data-fmt="int"></div><div class="sub">dados incompletos</div></div>
+      </div>
+      <div class="px-card" id="tabela-alertas">
+        <p class="px-count" data-draw="tblcount" data-for="t_alertas"></p>
+        <div class="px-tablewrap">
+          <table class="px-table" id="t_alertas" data-source="alertas" data-row-key="id" data-filter="nivel" data-sort="prioridade:asc" data-person="1">
+            <thead><tr><th data-field="nivel" data-fmt="pill">Prioridade</th><th data-field="tipo">Alerta</th><th data-field="nome">Colaborador</th><th data-field="funcao">Função</th><th data-field="setor">Setor</th><th data-field="detalhe" data-wrap="1">Detalhe</th><th data-field="dias" data-fmt="int">Dias</th></tr></thead>
+            <tbody data-draw="tbl"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+    <!-- 12. EVOLUÇÃO E METAS -->
+    <section class="px-page" id="evolucao" hidden>
+      <header><div><h2>Evolução e Metas</h2><p class="px-lead">Previsto × realizado por função, a curva diária da mobilização e quanto tempo cada etapa leva.</p></div></header>
+      <div class="px-grid px-kpis">
+        <div class="px-kpi static"><div class="lbl">Meta de efetivo</div><div class="val dash-skeleton" data-draw="kpi" data-source="metas_kpi" data-field="meta" data-row="0" data-fmt="int"></div><div class="sub"><span data-draw="kpi" data-source="metas_kpi" data-field="funcoes" data-row="0" data-fmt="int">—</span> função(ões) com meta</div></div>
+        <div class="px-kpi static ok"><div class="lbl">Mobilizados nessas funções</div><div class="val dash-skeleton" data-draw="kpi" data-source="metas_kpi" data-field="mobilizados" data-row="0" data-fmt="int"></div><div class="sub">crachá liberado (aba EFETIVO)</div></div>
+        <div class="px-kpi static"><div class="lbl">Meta atingida</div><div class="val dash-skeleton" data-draw="kpi" data-source="metas_kpi" data-field="atingido" data-row="0" data-fmt="pct"></div><div class="sub">mobilizados ÷ meta</div></div>
+        <div class="px-kpi static accent"><div class="lbl">Faltam mobilizar</div><div class="val dash-skeleton" data-draw="kpi" data-source="metas_kpi" data-field="falta" data-row="0" data-fmt="int"></div><div class="sub"><span data-draw="kpi" data-source="metas_kpi" data-field="em_processo" data-row="0" data-fmt="int">—</span> em processo nessas funções</div></div>
+        <div class="px-kpi static bad"><div class="lbl">Sem candidato</div><div class="val dash-skeleton" data-draw="kpi" data-source="metas_kpi" data-field="sem_candidato" data-row="0" data-fmt="int"></div><div class="sub">vagas sem ninguém em processo</div></div>
+        <div class="px-kpi static bad"><div class="lbl">Metas com prazo vencido</div><div class="val dash-skeleton" data-draw="kpi" data-source="metas_kpi" data-field="vencidas" data-row="0" data-fmt="int"></div><div class="sub">data-alvo passou e falta gente</div></div>
+      </div>
+      <div class="px-card" id="metas-tabela" style="margin-bottom:14px">
+        <h3>Previsto × realizado por função</h3>
+        <p class="hint">Meta = efetivo total necessário na função (histograma). Mobilizados = crachá liberado na aba EFETIVO. As metas são cadastradas pela gerência aqui no painel; a planilha não é alterada.</p>
+        <p class="px-count" data-draw="tblcount" data-for="t_metas"></p>
+        <div class="px-tablewrap">
+          <table class="px-table" id="t_metas" data-source="metas_vs" data-row-key="funcao" data-filter="all" data-sort="falta:desc">
+            <thead><tr><th data-field="funcao">Função</th><th data-field="meta" data-fmt="int">Meta</th><th data-field="mobilizados" data-fmt="int">Mobilizados</th><th data-field="atingido" data-fmt="pct">Atingido</th><th data-field="em_processo" data-fmt="int">Em processo</th><th data-field="chegaram" data-fmt="int">Já em Minaçu</th><th data-field="falta" data-fmt="int">Falta</th><th data-field="sem_candidato" data-fmt="int">Sem candidato</th><th data-field="data_alvo" data-fmt="date">Data-alvo</th><th data-field="dias_para_alvo" data-fmt="int">Dias até o alvo</th><th data-field="situacao" data-fmt="pill">Situação</th></tr></thead>
+            <tbody data-draw="tbl"></tbody>
+          </table>
+        </div>
+        <div class="px-metas-edit" data-so-gerencia hidden>
+          <h4>Cadastrar ou alterar meta</h4>
+          <form class="px-cfg" id="form-meta">
+            <label>Função<input type="text" id="meta-funcao" list="lista-funcoes" required placeholder="ex.: MECANICO MONTADOR"></label>
+            <label>Meta (pessoas)<input type="number" id="meta-qtd" min="0" max="5000" step="1" required></label>
+            <label>Data-alvo (opcional)<input type="date" id="meta-data" min="2025-01-01" max="2030-12-31"></label>
+            <button class="px-btn" type="submit">Salvar meta</button>
+          </form>
+          <datalist id="lista-funcoes" data-draw="funcoes_lista"></datalist>
+          <p class="px-msg" id="meta-msg" hidden></p>
+          <div data-draw="metas_editor" data-source="metas"></div>
+        </div>
+      </div>
+      <div class="px-card" id="evolucao-curva" style="margin-bottom:14px">
+        <h3>Evolução diária</h3>
+        <p class="hint">Números do projeto inteiro (sem filtros), gravados pelo sincronizador uma vez por dia. A curva começa no dia em que o histórico foi ligado.</p>
+        <div class="px-chart" data-draw="linhas" data-source="historico_vivo" data-series="em_processo,chegaram,nao_chegaram,criticos,cracha_liberado"></div>
+      </div>
+      <div class="px-row">
+        <div class="px-card" id="prazos-grafico"><h3>Média de dias por etapa</h3><p class="hint">Onde o processo demora mais. Etapas com média zero (feitas no mesmo dia) não aparecem.</p>
+          <div class="px-chart" data-draw="hbar" data-source="prazos" data-label="etapa" data-value="media" data-keep-order="1" data-fmt="dias"></div></div>
+        <div class="px-card" id="prazos-tabela"><h3>Tempo entre etapas</h3><p class="hint">Dias corridos, para quem já passou pelas duas etapas. P90: 9 em cada 10 levaram até esse número.</p>
+          <div class="px-tablewrap">
+            <table class="px-table" id="t_prazos" data-source="prazos" data-row-key="etapa" data-filter="all" data-sort="ordem:asc">
+              <thead><tr><th data-field="etapa">Etapa</th><th data-field="responsavel">Depende de</th><th data-field="pessoas" data-fmt="int">Pessoas</th><th data-field="media" data-fmt="dias">Média</th><th data-field="mediana" data-fmt="dias">Mediana</th><th data-field="p90" data-fmt="dias">P90</th><th data-field="maximo" data-fmt="dias">Máximo</th></tr></thead>
+              <tbody data-draw="tbl"></tbody>
+            </table>
+          </div></div>
+      </div>
+    </section>
+
+    <!-- 13. QUALIDADE DOS DADOS -->
+    <section class="px-page" id="qualidade" hidden>
+      <header><div><h2>Qualidade dos Dados</h2><p class="px-lead"><b data-draw="kpi" data-source="qualidade_kpi" data-field="total" data-row="0" data-fmt="int">—</b> pontos a conferir, de <b data-draw="kpi" data-source="qualidade_kpi" data-field="pessoas" data-row="0" data-fmt="int">—</b> colaboradores. Corrija na planilha de origem: o painel se atualiza sozinho.</p></div>
+        <div class="px-seg" role="group" aria-label="Tipo"><button type="button" data-qtipo="" aria-pressed="true">Todos</button><button type="button" data-qtipo="Chegada a validar" aria-pressed="false">A validar</button><button type="button" data-qtipo="Datas fora de ordem" aria-pressed="false">Datas</button><button type="button" data-qtipo="Nome repetido" aria-pressed="false">Repetidos</button><button type="button" data-qtipo="Sem cadastro" aria-pressed="false">Sem cadastro</button><button type="button" data-qtipo="Cadastro incompleto" aria-pressed="false">Cadastro</button></div>
+      </header>
+      <div class="px-grid px-kpis">
+        <div class="px-kpi static bad"><div class="lbl">Chegada a validar</div><div class="val dash-skeleton" data-draw="kpi" data-source="qualidade_kpi" data-field="a_validar" data-row="0" data-fmt="int"></div><div class="sub">chegada vencida sem exame</div></div>
+        <div class="px-kpi static accent"><div class="lbl">Datas inconsistentes</div><div class="val dash-skeleton" data-draw="kpi" data-source="qualidade_kpi" data-field="fora_ordem" data-row="0" data-fmt="int"></div><div class="sub">fora de ordem ou ano improvável</div></div>
+        <div class="px-kpi static warn"><div class="lbl">Nomes repetidos</div><div class="val dash-skeleton" data-draw="kpi" data-source="qualidade_kpi" data-field="repetidos" data-row="0" data-fmt="int"></div><div class="sub">na aba MOBILIZAÇÃO</div></div>
+        <div class="px-kpi static" data-so-gerencia hidden><div class="lbl">Sem cadastro na GERAL</div><div class="val dash-skeleton" data-draw="kpi" data-source="qualidade_kpi" data-field="sem_cadastro" data-row="0" data-fmt="int"></div><div class="sub">nome não encontrado</div></div>
+        <div class="px-kpi static" data-so-gerencia hidden><div class="lbl">Cadastro incompleto</div><div class="val dash-skeleton" data-draw="kpi" data-source="qualidade_kpi" data-field="cadastro_incompleto" data-row="0" data-fmt="int"></div><div class="sub">CPF inválido ou sem telefone</div></div>
+        <div class="px-kpi static"><div class="lbl">Campos vazios</div><div class="val dash-skeleton" data-draw="kpi" data-source="qualidade_kpi" data-field="vazios" data-row="0" data-fmt="int"></div><div class="sub">sem função, setor ou cidade</div></div>
+      </div>
+      <div class="px-card" id="tabela-qualidade">
+        <h3>Pontos a conferir</h3>
+        <p class="px-count" data-draw="tblcount" data-for="t_qual"></p>
+        <div class="px-tablewrap">
+          <table class="px-table" id="t_qual" data-source="qualidade" data-row-key="id" data-filter="qtipo" data-sort="prioridade:asc" data-person="1">
+            <thead><tr><th data-field="gravidade" data-fmt="pill">Gravidade</th><th data-field="tipo">Tipo</th><th data-field="nome">Colaborador</th><th data-field="funcao">Função</th><th data-field="setor">Setor</th><th data-field="detalhe" data-wrap="1">O que conferir</th><th data-field="onde">Onde</th></tr></thead>
+            <tbody data-draw="tbl"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 14. USUÁRIOS E ACESSOS -->
+    <section class="px-page" id="usuarios" hidden>
+      <header><div><h2>Configurações</h2><p class="px-lead">Libere o acesso de outras pessoas pelo e-mail, escolha o perfil de cada uma e veja quem consultou dados pessoais. Só a gerência vê esta página.</p></div></header>
+      <div class="px-card px-config-acesso" style="margin-bottom:14px">
+        <h3>Liberar acesso por e-mail</h3>
+        <p class="hint">Digite o e-mail da pessoa. Ela entra pela tela de login informando esse mesmo e-mail e clicando no link que chega na caixa de entrada. Nenhuma senha é necessária.</p>
+        <form class="px-cfg" id="form-usuario">
+          <label>E-mail da pessoa<input type="email" id="u-email" required placeholder="nome@parex.com.br" autocomplete="off"></label>
+          <label>Nome<input type="text" id="u-nome" placeholder="opcional"></label>
+          <label>Perfil<select id="u-perfil"><option value="leitura">Leitura (sem CPF e telefone)</option><option value="gerencia">Gerência (acesso total)</option></select></label>
+          <label class="px-check"><input type="checkbox" id="u-convite" checked> Enviar o link de acesso agora</label>
+          <label class="px-check"><input type="checkbox" id="u-recebe"> Recebe relatório 7h (gerência)</label>
+          <button class="px-btn" type="submit">Liberar acesso</button>
+        </form>
+        <p class="px-msg" id="u-msg" hidden></p>
+        <h4>Pessoas com acesso</h4>
+        <div data-draw="usuarios_tabela" data-source="usuarios"></div>
+      </div>
+      <div class="px-card" style="margin-bottom:14px">
+        <h3>Liberar um domínio inteiro (opcional)</h3>
+        <p class="hint">Ex.: liberar <b>parex.com.br</b> deixa qualquer pessoa com e-mail @parex.com.br entrar, sem cadastro individual, com o perfil escolhido. Quem estiver cadastrado acima continua com o próprio perfil. Provedores públicos (gmail, hotmail…) não podem ser liberados inteiros.</p>
+        <form class="px-cfg" id="form-dominio">
+          <label>Domínio<input type="text" id="d-dominio" required placeholder="parex.com.br" autocomplete="off"></label>
+          <label>Perfil para esse domínio<select id="d-perfil"><option value="leitura">Leitura (recomendado)</option><option value="gerencia">Gerência</option></select></label>
+          <button class="px-btn" type="submit">Liberar domínio</button>
+        </form>
+        <p class="px-msg" id="d-msg" hidden></p>
+        <div data-draw="dominios_lista" data-source="dominios"></div>
+      </div>
+      <div class="px-card">
+        <h3>Registro de acessos</h3>
+        <p class="hint">Entradas no painel, fichas abertas e planilhas baixadas, dos últimos 90 dias (até 1.000 registros).</p>
+        <p class="px-count" data-draw="tblcount" data-for="t_log"></p>
+        <div class="px-tablewrap">
+          <table class="px-table" id="t_log" data-source="log" data-row-key="id" data-filter="all" data-sort="em:desc">
+            <thead><tr><th data-field="quando">Quando</th><th data-field="email">Usuário</th><th data-field="acao_txt">Ação</th><th data-field="detalhe" data-wrap="1">Detalhe</th></tr></thead>
+            <tbody data-draw="tbl"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="px-modal" id="modal" hidden>
+    <div class="px-modal-box" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="px-modal-head"><h3 id="modal-title" data-draw="drill_title">—</h3><button class="px-btn ghost" type="button" id="btn-close">Fechar ✕</button></div>
+      <p class="px-count" data-draw="tblcount" data-for="t_drill"></p>
+      <div class="px-tablewrap" id="drill-colab">
+        <table class="px-table" id="t_drill" data-source="colab_f" data-row-key="nome" data-filter="drill" data-sort="dias_sem_mov:desc" data-person="1">
+          <thead><tr><th data-field="nome">Nome</th><th data-field="funcao">Função</th><th data-field="setor">Setor</th><th data-field="cidade">Cidade</th><th data-field="etapa">Etapa atual</th><th data-field="status">Status</th><th data-field="chegada_prev" data-fmt="date">Chegada prevista</th><th data-field="ult_mov" data-fmt="date">Última movimentação</th><th data-field="dias_sem_mov" data-fmt="int">Dias sem mov.</th><th data-field="gargalo" data-fmt="pill">Classificação</th></tr></thead>
+          <tbody data-draw="tbl"></tbody>
+        </table>
+      </div>
+      <div class="px-tablewrap" id="drill-efetivo" hidden>
+        <table class="px-table" id="t_drill_ef" data-source="efetivo_f" data-row-key="nome" data-filter="mobilizados" data-sort="nome:asc">
+          <thead><tr><th data-field="nome">Nome</th><th data-field="chapa">Chapa</th><th data-field="funcao">Função</th><th data-field="setor">Setor</th><th data-field="tipo">Tipo de mobilização</th><th data-field="mao_obra">Mão de obra</th><th data-field="admissao" data-fmt="date">Admissão</th><th data-field="cracha" data-fmt="pill">Crachá</th></tr></thead>
+          <tbody data-draw="tbl"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="px-modal px-ficha" id="ficha" hidden>
+    <div class="px-modal-box px-ficha-box" role="dialog" aria-modal="true" aria-labelledby="ficha-nome">
+      <div class="px-ficha-head">
+        <div class="px-ficha-avatar" data-draw="ficha_iniciais" data-source="colab"></div>
+        <div class="px-ficha-tit">
+          <h3 id="ficha-nome" data-draw="ficha_nome" data-source="colab">—</h3>
+          <p data-draw="ficha_sub" data-source="colab"></p>
+        </div>
+        <button class="px-btn ghost" type="button" id="btn-ficha-pagina">Abrir em Gestão Individual</button>
+        <button class="px-btn ghost px-x" type="button" id="btn-ficha-fechar" aria-label="Fechar">✕</button>
+      </div>
+      <div class="px-ficha-grid">
+        <section class="px-ficha-col">
+          <h4>Situação no processo</h4>
+          <div data-draw="pessoa_fatos" data-source="colab"></div>
+          <h4>Alertas</h4>
+          <div data-draw="pessoa_alertas" data-source="alertas"></div>
+        </section>
+        <section class="px-ficha-col">
+          <h4>Cadastro</h4>
+          <div data-draw="pessoa_dados" data-source="pessoais"></div>
+        </section>
+        <section class="px-ficha-col">
+          <h4>Linha do tempo</h4>
+          <div data-draw="pessoa_tl" data-source="colab"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+  <p class="px-foot">PAREX Engenharia · Projeto MSV – Minaçu/GO · Painel somente leitura da planilha de mobilização</p>
+</div>
+<script src="xlsx.js"></script>
+<script src="calcs.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
