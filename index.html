@@ -307,18 +307,29 @@
 
     <!-- 6. GARGALOS -->
     <section class="px-page" id="gargalos" hidden>
-      <header><div><h2>Radar de Gargalos da Mobilização</h2><p class="px-lead">Dias desde a última movimentação relevante, classificados pelos limites da gerência.</p></div></header>
+      <header><div><h2>Radar de Gargalos da Mobilização</h2><p class="px-lead">O que está pendente para cada colaborador, com quem e se o prazo da etapa (calculado pela planilha) já venceu.</p></div></header>
       <div class="px-grid px-kpis">
         <button type="button" class="px-kpi ok" data-lista="garg:Normal"><span class="go">ver lista ›</span><div class="lbl">Normal</div><div class="val dash-skeleton" data-draw="kpi" data-source="gargalo_kpi" data-field="pessoas" data-where="classe=Normal" data-fmt="int"></div><div class="sub">no prazo ou com etapa agendada</div></button>
         <button type="button" class="px-kpi warn" data-lista="garg:Atenção"><span class="go">ver lista ›</span><div class="lbl">Atenção</div><div class="val dash-skeleton" data-draw="kpi" data-source="gargalo_kpi" data-field="pessoas" data-where="classe=Aten%C3%A7%C3%A3o" data-fmt="int"></div><div class="sub">começando a demorar</div></button>
         <button type="button" class="px-kpi accent" data-lista="garg:Atrasado"><span class="go">ver lista ›</span><div class="lbl">Atrasado</div><div class="val dash-skeleton" data-draw="kpi" data-source="gargalo_kpi" data-field="pessoas" data-where="classe=Atrasado" data-fmt="int"></div><div class="sub">acima do prazo esperado</div></button>
         <button type="button" class="px-kpi bad" data-lista="garg:Crítico"><span class="go">ver lista ›</span><div class="lbl">Crítico</div><div class="val dash-skeleton" data-draw="kpi" data-source="gargalo_kpi" data-field="pessoas" data-where="classe=Cr%C3%ADtico" data-fmt="int"></div><div class="sub">parado há tempo excessivo</div></button>
         <button type="button" class="px-kpi client" data-lista="garg:Aguardando cliente"><span class="go">ver lista ›</span><div class="lbl">Aguardando cliente</div><div class="val dash-skeleton" data-draw="kpi" data-source="gargalo_kpi" data-field="pessoas" data-where="classe=Aguardando%20cliente" data-fmt="int"></div><div class="sub">não conta como atraso da PAREX</div></button>
+        <button type="button" class="px-kpi" data-lista="garg:Em espera"><span class="go">ver lista ›</span><div class="lbl">Em espera</div><div class="val dash-skeleton" data-draw="kpi" data-source="gargalo_kpi" data-field="pessoas" data-where="classe=Em%20espera" data-fmt="int"></div><div class="sub">candidato vem depois (ex.: janeiro)</div></button>
+      </div>
+      <div class="px-card" id="garg-pendencias">
+        <h3>Gargalos por pendência</h3>
+        <p class="hint">Onde a fila está parada e com quem está a ação. Clique numa linha para ver as pessoas. Tempo médio histórico: quantos dias essa etapa levou, em média, para quem já passou por ela.</p>
+        <div class="px-tablewrap">
+          <table class="px-table" id="t_garg_etapas" data-source="gargalo_etapas" data-row-key="pendencia" data-row-lista="pend:">
+            <thead><tr><th data-field="pendencia">Pendência</th><th data-field="responsavel" data-fmt="pill">Responsável</th><th data-field="fila" data-fmt="int">Na fila</th><th data-field="no_prazo" data-fmt="int">No prazo</th><th data-field="atencao" data-fmt="int">Atenção</th><th data-field="atrasado" data-fmt="int">Atrasado</th><th data-field="critico" data-fmt="int">Crítico</th><th data-field="pct_atrasado" data-fmt="pct">% fora do prazo</th><th data-field="espera_media" data-fmt="dias">Espera média</th><th data-field="maior_espera" data-fmt="int">Maior espera (dias)</th><th data-field="tempo_medio_hist" data-fmt="dias">Tempo médio histórico</th></tr></thead>
+            <tbody data-draw="tbl"></tbody>
+          </table>
+        </div>
       </div>
       <div class="px-row">
         <div class="px-card" id="limites">
           <h3>Parâmetros da gerência</h3>
-          <p class="hint">Dias sem movimentação para cada classificação. Os valores salvos valem para todos que abrem o painel; só usuários com perfil de gerência podem salvar.</p>
+          <p class="hint">Quando a planilha tem previsão para a etapa (exame, ASO/contratação, solicitação e liberação do crachá), conta-se os dias além do prazo: vencido já é Atenção, e Atrasado e Crítico seguem os limites abaixo. Sem previsão (passagem, prospecção), conta-se os dias na etapa. Os valores salvos valem para todos; só a gerência pode salvar.</p>
           <div class="px-cfg">
             <label>Atenção a partir de (dias)<input type="number" id="lim_atencao" min="1" max="90" step="1"></label>
             <label>Atrasado a partir de (dias)<input type="number" id="lim_atrasado" min="1" max="90" step="1"></label>
@@ -330,18 +341,18 @@
           <p class="px-msg ok" id="lim_ok" hidden>Parâmetros salvos. O painel já foi recalculado.</p>
           <p class="px-msg bad" id="lim_bad" hidden>Não foi salvo. Só a gerência pode alterar os parâmetros, e os valores precisam crescer de Atenção para Crítico.</p>
         </div>
-        <div class="px-card" id="garg-etapas">
-          <h3>Parados por etapa</h3>
-          <p class="hint">Na etapa atual há tantos dias quanto o limite de atenção ou mais.</p>
-          <div class="px-chart" data-draw="hbar" data-source="por_etapa" data-label="etapa" data-value="parados" data-keep-order="1" data-color="orange" data-lista-prefix="parado:"></div>
+        <div class="px-card" id="garg-resp">
+          <h3>Pendências fora do prazo por responsável</h3>
+          <p class="hint">Quem precisa agir: pessoas em Atenção, Atrasado ou Crítico. No cliente, crachás aguardando há mais dias que o limite. Clique na barra para ver a lista.</p>
+          <div class="px-chart" data-draw="hbar" data-source="gargalo_resp" data-label="responsavel" data-value="atrasados" data-color="orange" data-lista-prefix="resp:"></div>
         </div>
       </div>
       <div class="px-card" id="tabela-gargalos">
-        <h3>Colaboradores por tempo sem movimentação</h3>
+        <h3>Colaboradores por gravidade do gargalo</h3>
         <p class="px-count" data-draw="tblcount" data-for="t_garg"></p>
         <div class="px-tablewrap">
-          <table class="px-table" id="t_garg" data-source="colab_f" data-row-key="nome" data-filter="gargalos" data-sort="dias_sem_mov:desc" data-person="1">
-            <thead><tr><th data-field="nome">Nome</th><th data-field="funcao">Função</th><th data-field="setor">Setor</th><th data-field="etapa">Etapa atual</th><th data-field="ult_mov_etapa">Última movimentação</th><th data-field="ult_mov" data-fmt="date">Em</th><th data-field="dias_sem_mov" data-fmt="int">Dias sem movimentação</th><th data-field="gargalo" data-fmt="pill">Classificação</th><th data-field="motivo" data-wrap="1">Motivo / próxima etapa</th></tr></thead>
+          <table class="px-table" id="t_garg" data-source="colab_f" data-row-key="nome" data-filter="gargalos" data-sort="garg_ordem:desc" data-person="1">
+            <thead><tr><th data-field="nome">Nome</th><th data-field="funcao">Função</th><th data-field="setor">Setor</th><th data-field="status">Status (planilha)</th><th data-field="pendencia">Pendência</th><th data-field="resp_pend" data-fmt="pill">Responsável</th><th data-field="prazo_etapa" data-fmt="date">Prazo da etapa</th><th data-field="dias_atraso_etapa" data-fmt="int">Dias de atraso</th><th data-field="dias_na_etapa" data-fmt="int">Dias na etapa</th><th data-field="gargalo" data-fmt="pill">Classificação</th><th data-field="motivo" data-wrap="1">Motivo</th></tr></thead>
             <tbody data-draw="tbl"></tbody>
           </table>
         </div>
@@ -581,8 +592,8 @@
       <div class="px-modal-head"><h3 id="modal-title" data-draw="drill_title">—</h3><button class="px-btn ghost" type="button" id="btn-close">Fechar ✕</button></div>
       <p class="px-count" data-draw="tblcount" data-for="t_drill"></p>
       <div class="px-tablewrap" id="drill-colab">
-        <table class="px-table" id="t_drill" data-source="colab_f" data-row-key="nome" data-filter="drill" data-sort="dias_sem_mov:desc" data-person="1">
-          <thead><tr><th data-field="nome">Nome</th><th data-field="funcao">Função</th><th data-field="setor">Setor</th><th data-field="cidade">Cidade</th><th data-field="etapa">Etapa atual</th><th data-field="status">Status</th><th data-field="chegada_prev" data-fmt="date">Chegada prevista</th><th data-field="ult_mov" data-fmt="date">Última movimentação</th><th data-field="dias_sem_mov" data-fmt="int">Dias sem mov.</th><th data-field="gargalo" data-fmt="pill">Classificação</th></tr></thead>
+        <table class="px-table" id="t_drill" data-source="colab_f" data-row-key="nome" data-filter="drill" data-sort="garg_ordem:desc" data-person="1">
+          <thead><tr><th data-field="nome">Nome</th><th data-field="funcao">Função</th><th data-field="setor">Setor</th><th data-field="cidade">Cidade</th><th data-field="status">Status</th><th data-field="pendencia">Pendência</th><th data-field="chegada_prev" data-fmt="date">Chegada prevista</th><th data-field="prazo_etapa" data-fmt="date">Prazo da etapa</th><th data-field="dias_atraso_etapa" data-fmt="int">Dias de atraso</th><th data-field="dias_na_etapa" data-fmt="int">Dias na etapa</th><th data-field="gargalo" data-fmt="pill">Classificação</th></tr></thead>
           <tbody data-draw="tbl"></tbody>
         </table>
       </div>
