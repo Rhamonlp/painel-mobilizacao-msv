@@ -75,7 +75,9 @@
     const [kind, val] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
     if (kind === 'garg') return ['Radar de gargalos: ' + val, (c) => ativo(c) && c.gargalo === val];
     if (kind === 'etapa') return ['Etapa atual: ' + val, (c) => ativo(c) && c.etapa === val];
-    if (kind === 'parado') return ['Parados na etapa: ' + val, (c) => ativo(c) && c.etapa === val && c.gargalo !== 'Normal' && (c.dias_sem_mov || 0) >= H.limAtencao()];
+    if (kind === 'parado') return ['Parados na etapa: ' + val, (c) => ativo(c) && c.etapa === val && ['Atenção', 'Atrasado', 'Crítico'].includes(c.gargalo)];
+    if (kind === 'resp') return ['Pendências com: ' + val, (c) => ativo(c) && !c.lib && (c.resp_pend || 'Sem informação') === val && c.gargalo !== 'Concluído'];
+    if (kind === 'pend') return ['Pendência: ' + val, (c) => ativo(c) && !c.lib && (val === 'Candidato em espera' ? c.em_espera : !c.em_espera && c.pendencia === val)];
     return null;
   }
   H.limAtencao = () => { const d = dash.data('limites_vivos'); return d.status === 'ok' && d.data[0] ? d.data[0].atencao : 3; };
@@ -142,6 +144,7 @@
     for (const r of rows) {
       const tr = el('tr', {'data-key': String(r[key])});
       if (person && r.nome) { tr.className = 'click'; tr.addEventListener('click', () => H.openPerson(r.nome)); }
+      else if (t.dataset.rowLista) { tr.className = 'click'; tr.addEventListener('click', () => H.openList(t.dataset.rowLista + r[key])); }
       for (const th of ths) {
         const f = th.dataset.field, fmt = th.dataset.fmt;
         const v = r[f];
@@ -234,7 +237,7 @@
     probe.remove();
     const ml = Math.min(lw + 10, W * 0.42);
     const x = d3.scaleLinear().domain([0, d3.max(rows, (r) => r[val])]).range([0, W - ml - 44]);
-    const CLASS_COLOR = {'Normal': '#1f9d55', 'Atenção': '#d99a00', 'Atrasado': '#f26b21', 'Crítico': '#d64545', 'Aguardando cliente': '#6b5bd2', 'Sem informação': '#9aa3b2'};
+    const CLASS_COLOR = {'Normal': '#1f9d55', 'Atenção': '#d99a00', 'Atrasado': '#f26b21', 'Crítico': '#d64545', 'Aguardando cliente': '#6b5bd2', 'Em espera': '#5b7fb5', 'Sem informação': '#9aa3b2'};
     const color = (r) => (box.dataset.colorby ? CLASS_COLOR[r[lab]] || '#14264a' : box.dataset.color === 'orange' ? 'var(--px-orange)' : box.dataset.color === 'bad' ? '#d64545' : 'var(--px-navy)');
     const tip = el('div', {class: 'px-tip', hidden: ''});
     box.append(tip);
@@ -623,7 +626,7 @@
     window.MSVXLSX.download([s], arquivoNome(tit));
     if (window.MSV_API) window.MSV_API.registrar('excel', tit + ' (' + s.rows.length + ' linhas' + (s.columns.some((c) => c.label === 'CPF') ? ', com dados pessoais' : '') + ')');
   };
-  const RELATORIO = [['t_pend', 'Pendentes de chegada'], ['t_cheg', 'Chegadas'], ['t_exam', 'Exames'], ['t_trein', 'Treinamentos'], ['t_cracha', 'Crachás'], ['t_garg', 'Radar de gargalos'], ['t_funil', 'Funil'], ['t_func', 'Por função'], ['t_alertas', 'Alertas'], ['t_qual', 'Qualidade dos dados'], ['t_metas', 'Previsto x realizado'], ['t_prazos', 'Tempo entre etapas'], ['t_resp', 'Por responsável']];
+  const RELATORIO = [['t_pend', 'Pendentes de chegada'], ['t_cheg', 'Chegadas'], ['t_exam', 'Exames'], ['t_trein', 'Treinamentos'], ['t_cracha', 'Crachás'], ['t_garg', 'Radar de gargalos'], ['t_garg_etapas', 'Gargalos por pendência'], ['t_funil', 'Funil'], ['t_func', 'Por função'], ['t_alertas', 'Alertas'], ['t_qual', 'Qualidade dos dados'], ['t_metas', 'Previsto x realizado'], ['t_prazos', 'Tempo entre etapas'], ['t_resp', 'Por responsável']];
   H.exportarCompleto = () => {
     const kp = [...document.querySelectorAll('#executivo .px-kpi')].map((b) => {
       const v = (b.querySelector('.val') || {}).textContent || '';

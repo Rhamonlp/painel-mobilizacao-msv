@@ -1,5 +1,13 @@
 // Camada de tratamento: uma linha por candidato da aba MOBILIZAÇÃO, cruzada com o CRONOGRAMA SSMA pelo nome.
 // Nada é escrito na planilha. Ausência de informação fica vazia ("Sem informação"), nunca vira data.
+// Equivalente ao DIATRABALHO (WORKDAY) da planilha: soma n dias úteis (seg a sex, sem feriados) a uma data AAAA-MM-DD.
+function msvWorkday(iso, n) {
+  if (!iso) return null;
+  const t = new Date(iso.slice(0, 10) + 'T00:00:00Z');
+  let k = 0;
+  while (k < n) { t.setUTCDate(t.getUTCDate() + 1); const w = t.getUTCDay(); if (w !== 0 && w !== 6) k++; }
+  return t.toISOString().slice(0, 10);
+}
 dash.calc('colab', {
   title: 'Colaboradores em mobilização (tratado)',
   description: 'Uma linha por candidato da aba MOBILIZAÇÃO, com o cronograma SSMA, a etapa atual, os dias sem movimentação e as classificações calculadas para hoje.',
@@ -45,15 +53,19 @@ dash.calc('colab', {
       else if (d(r.passagem_solic) || d(r.dt_compra) || chegadaPrev) tipo = 'Com passagem';
       else if (passagemTxt && /POR CONTA/.test(passagemTxt)) tipo = 'Por conta própria';
       else if (passagemTxt) tipo = 'A definir (' + passagemTxt.toLowerCase() + ')';
-      // Status pela regra da própria planilha (coluna STATUS), recalculado para hoje
+      // Status pela regra da própria planilha (coluna STATUS da MOBILIZAÇÃO, versão de dez/2026), recalculado para hoje
       let status;
       const W = d(r.prev_solic_cracha), X = d(r.prev_lib_cracha);
+      const K = d(r.dt_result_consulta);
+      const localAprov = local && res === 'APROVADO' && !!K;
+      const vigiaZelador = ['VIGIA', 'ZELADOR'].includes(String(r.funcao || '').trim().toUpperCase());
       if (desist) status = 'DESISTIU \\ REPROVADO';
       else if (lib) status = 'MOBILIZADO';
       else if (d(r.solic_cracha)) status = 'AVALIAÇÃO CLIENTE\\CRACHÁ';
-      else if (contratacao) status = X && hoje > X ? 'MOBILIZADO' : W && hoje >= W ? 'AVALIAÇÃO CLIENTE\\CRACHÁ' : 'CONTRATADO EM TREINAMENTO';
+      else if (contratacao) status = vigiaZelador ? 'VERIFICAR INTRODUTORIO' : X && hoje > X ? 'ATRASADO NÃO MOBILIZADO' : W && hoje > W ? 'ATRASADO SOLICITAÇÃO CRACHÁ' : 'CONTRATADO EM TREINAMENTO';
       else if (exame && hoje > exame) status = 'AGUARDANDO LIBERAÇÃO ASO';
-      else if (exame || (chegadaPrev && chegadaPrev <= hoje)) status = 'EXAME';
+      else if (!exame && (chegadaPrev ? hoje > msvWorkday(chegadaPrev, 5) : localAprov && hoje > msvWorkday(K, 5))) status = 'NÃO APRESENTADO P/ EXAME';
+      else if (exame || (chegadaPrev && chegadaPrev <= hoje) || localAprov) status = 'EXAME';
       else if (saida && hoje >= saida && (!chegadaPrev || chegadaPrev > hoje)) status = 'EM VIAGEM';
       else if (res === 'APROVADO' && !txt(r.passagem_solic)) status = 'PASSAGEM';
       else status = 'PROSPECÇÃO';
@@ -145,12 +157,60 @@ dash.calc('colab', {
         ['Contratação', !contratado && d(r.contratacao) && d(r.contratacao) > hoje ? d(r.contratacao) : null],
       ].filter((f) => f[1]);
       futuros.sort((a, b) => (a[1] < b[1] ? -1 : 1));
+      // Radar de gargalos por prazo da etapa: o que está pendente, com quem, desde quando e até quando deveria ter sido resolvido.
+      // Prazo = previsão calculada pela própria planilha (exame, contratação, crachá, liberação). Sem previsão na planilha,
+      // conta-se o tempo na etapa desde a data de entrada nela.
+      const br = (v) => (v ? v.split('-').reverse().join('/') : '—');
+      const maxD = (...xs) => xs.filter(Boolean).sort().pop() || null;
+      let pend = null, respPend = null, refPend = null, prazo = null;
+      const passTxt = txt(r.passagem_solic);
+      const emEspera = status === 'PROSPECÇÃO' && !!passTxt && passTxt !== 'LOCAL';
+      if (status === 'PROSPECÇÃO') {
+        pend = emEspera ? 'Candidato: ' + passTxt.toLowerCase() : res === 'AGUARDANDO' || (d(r.dt_consulta) && !res) ? 'Resultado da consulta do CPF' : 'Contato e consulta do CPF';
+        respPend = emEspera ? 'Candidato' : 'RH / Recrutamento';
+        refPend = maxD(d(r.dt_curriculo), d(r.dt_contato), d(r.dt_consulta), K);
+      } else if (status === 'PASSAGEM') {
+        respPend = 'Logística (passagens)';
+        if (d(r.dt_compra)) { pend = 'Saída de viagem'; refPend = d(r.dt_compra); prazo = saida; }
+        else if (d(r.passagem_solic)) { pend = 'Compra da passagem'; refPend = d(r.passagem_solic); }
+        else { pend = 'Solicitar passagem'; refPend = K; }
+      } else if (status === 'EM VIAGEM') {
+        pend = 'Chegada em Minaçu'; respPend = 'Logística (passagens)'; refPend = saida; prazo = chegadaPrev;
+      } else if (status === 'EXAME') {
+        pend = 'Exame admissional'; respPend = 'RH / Medicina do trabalho'; refPend = chegadaPrev || K; prazo = d(r.prev_exame) || chegadaPrev;
+      } else if (status === 'NÃO APRESENTADO P/ EXAME') {
+        pend = 'Candidato não se apresentou para o exame'; respPend = 'Candidato / RH'; refPend = chegadaPrev || K; prazo = d(r.prev_exame) || chegadaPrev;
+      } else if (status === 'AGUARDANDO LIBERAÇÃO ASO') {
+        pend = 'Liberação do ASO e contratação'; respPend = 'Medicina / DP'; refPend = exame; prazo = d(r.prev_contratacao) || msvWorkday(exame, 1);
+      } else if (status === 'CONTRATADO EM TREINAMENTO' || status === 'VERIFICAR INTRODUTORIO') {
+        pend = status === 'VERIFICAR INTRODUTORIO' ? 'Verificar introdutório (vigia/zelador) e solicitar crachá' : 'Treinamentos e solicitação do crachá';
+        respPend = 'SSMA (PAREX)'; refPend = contratacao; prazo = W || prevSolic;
+      } else if (status === 'ATRASADO SOLICITAÇÃO CRACHÁ' || status === 'ATRASADO NÃO MOBILIZADO') {
+        pend = 'Solicitar crachá ao cliente'; respPend = 'SSMA (PAREX)'; refPend = contratacao; prazo = W || prevSolic;
+      } else if (status === 'AVALIAÇÃO CLIENTE\\CRACHÁ') {
+        pend = 'Avaliação e liberação do crachá'; respPend = 'Cliente'; refPend = solic; prazo = X || prevLib;
+      }
+      const diasNaEtapa = refPend && refPend <= hoje ? diff(hoje, refPend) : null;
+      const diasAtraso = prazo ? diff(hoje, prazo) : null;
       let gargalo;
       let motivo = '';
       if (desist) { gargalo = 'Desistente'; motivo = 'Desistiu ou foi reprovado'; }
       else if (lib) { gargalo = 'Concluído'; motivo = 'Crachá liberado'; }
-      else if (solic) { gargalo = 'Aguardando cliente'; motivo = 'Crachá solicitado há ' + diasCliente + ' dia(s) – depende do cliente'; }
-      else if (futuros.length) { gargalo = 'Normal'; motivo = futuros[0][0] + ' prevista para ' + futuros[0][1].split('-').reverse().join('/'); }
+      else if (solic) {
+        gargalo = 'Aguardando cliente';
+        motivo = 'Crachá solicitado há ' + diasCliente + ' dia(s)' + (diasAtraso > 0 ? ', liberação prevista para ' + br(prazo) + ' (vencida)' : '') + ' – depende do cliente';
+      } else if (emEspera) { gargalo = 'Em espera'; motivo = pend + (diasNaEtapa != null ? ' · ' + diasNaEtapa + ' dia(s) desde ' + br(refPend) : ''); }
+      else if (prazo && diasAtraso <= 0) {
+        gargalo = 'Normal';
+        motivo = pend + ': prazo ' + (diasAtraso === 0 ? 'vence hoje' : 'até ' + br(prazo));
+      } else if (prazo) {
+        // Prazo da planilha já vencido: pelo menos Atenção; Atrasado e Crítico pelos limites da gerência (dias além do prazo)
+        gargalo = diasAtraso >= L.critico ? 'Crítico' : diasAtraso >= L.atrasado ? 'Atrasado' : 'Atenção';
+        motivo = pend + ': prazo era ' + br(prazo) + ' (' + diasAtraso + ' dia(s) de atraso)';
+      } else if (diasNaEtapa != null) {
+        gargalo = diasNaEtapa >= L.critico ? 'Crítico' : diasNaEtapa >= L.atrasado ? 'Atrasado' : diasNaEtapa >= L.atencao ? 'Atenção' : 'Normal';
+        motivo = pend + ': ' + diasNaEtapa + ' dia(s) na etapa, desde ' + br(refPend);
+      } else if (futuros.length) { gargalo = 'Normal'; motivo = futuros[0][0] + ' prevista para ' + br(futuros[0][1]); }
       else if (diasSemMov == null) { gargalo = 'Sem informação'; motivo = 'Nenhuma data registrada'; }
       else {
         gargalo = diasSemMov >= L.critico ? 'Crítico' : diasSemMov >= L.atrasado ? 'Atrasado' : diasSemMov >= L.atencao ? 'Atenção' : 'Normal';
@@ -176,6 +236,9 @@ dash.calc('colab', {
         ult_mov: ult ? ult[1] : null, ult_mov_etapa: ult ? ult[0] : null, dias_sem_mov: diasSemMov,
         prox_etapa: futuros.length ? futuros[0][0] : null, prox_data: futuros.length ? futuros[0][1] : null,
         gargalo: gargalo, motivo: motivo, duplicado: false,
+        pendencia: pend || (lib ? 'Concluído' : desist ? 'Desistente' : null), resp_pend: respPend, ref_pend: refPend, prazo_etapa: prazo,
+        dias_na_etapa: diasNaEtapa, dias_atraso_etapa: diasAtraso != null && diasAtraso > 0 ? diasAtraso : null, em_espera: emEspera,
+        garg_ordem: ({'Crítico': 5, 'Atrasado': 4, 'Atenção': 3, 'Aguardando cliente': 2, 'Em espera': 1, 'Normal': 0}[gargalo] || 0) * 1000 + Math.min(999, Math.max(0, diasAtraso > 0 ? diasAtraso : diasNaEtapa || 0)),
       });
     }
     for (const o of out) o.duplicado = vistos[norm(o.nome)] > 1;
@@ -331,18 +394,71 @@ dash.calc('cracha_kpi', {
 
 dash.calc('gargalo_kpi', {
   title: 'Radar de gargalos – contagem por classificação',
-  description: 'Classificação pelos dias desde a última movimentação, com os limites definidos pela gerência. Etapas que dependem do cliente ficam em "Aguardando cliente".',
+  description: 'Classificação pelo prazo da etapa atual (previsões da planilha) ou, sem previsão, pelos dias na etapa, com os limites da gerência. Crachá com o cliente fica em "Aguardando cliente"; candidato que avisou que vem depois fica em "Em espera".',
   inputs: ['colab_f'],
   fn: (colab_f) => {
-    const ordem = ['Normal', 'Atenção', 'Atrasado', 'Crítico', 'Aguardando cliente', 'Sem informação'];
+    const ordem = ['Normal', 'Atenção', 'Atrasado', 'Crítico', 'Aguardando cliente', 'Em espera', 'Sem informação'];
     const a = colab_f.filter((c) => !c.desistente && c.gargalo !== 'Concluído');
     return ordem.map((g) => ({classe: g, pessoas: a.filter((c) => c.gargalo === g).length}));
   },
 });
 
+// Radar por etapa: onde a fila está parada e com quem está a pendência
+const MSV_GARG_ATIVO = (c) => !c.desistente && !c.lib && c.pendencia && c.gargalo !== 'Concluído';
+dash.calc('gargalo_etapas', {
+  title: 'Radar de gargalos por pendência',
+  description: 'Uma linha por pendência (etapa atual). Fila: pessoas na pendência. Atrasados: Atenção, Atrasado ou Crítico. Maior espera: mais dias na etapa. Tempo médio histórico: média de dias que essa etapa levou para quem já passou por ela.',
+  inputs: ['colab_f'],
+  fn: (colab_f) => {
+    const avg = (xs) => (xs.length ? xs.reduce((s, v) => s + v, 0) / xs.length : null);
+    const hist = (a, b) => avg(colab_f.filter((c) => !c.desistente && c[a] && c[b] && c[b] >= c[a]).map((c) => msvDiff(c[b], c[a])));
+    const HIST = {
+      'Solicitar passagem': hist('dt_result_consulta', 'passagem_solic'), 'Compra da passagem': hist('passagem_solic', 'dt_compra'),
+      'Saída de viagem': hist('dt_compra', 'saida'), 'Chegada em Minaçu': hist('saida', 'chegada_prev'),
+      'Exame admissional': hist('chegada_prev', 'exame'), 'Liberação do ASO e contratação': hist('exame', 'contratacao'),
+      'Treinamentos e solicitação do crachá': hist('contratacao', 'solic'), 'Solicitar crachá ao cliente': hist('contratacao', 'solic'),
+      'Verificar introdutório (vigia/zelador) e solicitar crachá': hist('contratacao', 'solic'), 'Avaliação e liberação do crachá': hist('solic', 'lib'),
+    };
+    const g = {};
+    for (const c of colab_f) {
+      if (!MSV_GARG_ATIVO(c)) continue;
+      const k = c.em_espera ? 'Candidato em espera' : c.pendencia;
+      const o = (g[k] = g[k] || {pendencia: k, responsavel: c.resp_pend || 'Sem informação', etapa_n: c.etapa_n, fila: 0, no_prazo: 0, atencao: 0, atrasado: 0, critico: 0, atrasados: 0, maior_espera: null, soma: 0, n: 0, tempo_medio_hist: HIST[k] == null ? null : HIST[k]});
+      o.fila++;
+      if (c.gargalo === 'Normal') o.no_prazo++;
+      if (c.gargalo === 'Atenção') o.atencao++;
+      if (c.gargalo === 'Atrasado') o.atrasado++;
+      if (c.gargalo === 'Crítico') o.critico++;
+      if (['Atenção', 'Atrasado', 'Crítico'].includes(c.gargalo)) o.atrasados++;
+      if (c.dias_na_etapa != null) { o.maior_espera = Math.max(o.maior_espera || 0, c.dias_na_etapa); o.soma += c.dias_na_etapa; o.n++; }
+    }
+    return Object.values(g).map((o) => Object.assign(o, {espera_media: o.n ? o.soma / o.n : null, pct_atrasado: o.fila ? o.atrasados / o.fila : null}))
+      .sort((a, b) => b.critico - a.critico || b.atrasados - a.atrasados || b.fila - a.fila);
+  },
+});
+
+dash.calc('gargalo_resp', {
+  title: 'Pendências atrasadas por responsável',
+  description: 'Quantas pessoas estão em Atenção, Atrasado ou Crítico (no cliente: crachá aguardando há mais dias que o limite da gerência), agrupadas por quem precisa agir (logística, RH, medicina, SSMA, cliente ou o próprio candidato).',
+  inputs: ['colab_f', 'limites'],
+  fn: (colab_f, limites) => {
+    const limCli = Number(((limites && limites[0]) || {}).cliente || 5);
+    const g = {};
+    for (const c of colab_f) {
+      if (!MSV_GARG_ATIVO(c)) continue;
+      const k = c.resp_pend || 'Sem informação';
+      const o = (g[k] = g[k] || {responsavel: k, fila: 0, atrasados: 0, criticos: 0});
+      o.fila++;
+      if (['Atenção', 'Atrasado', 'Crítico'].includes(c.gargalo) || (c.gargalo === 'Aguardando cliente' && c.dias_aguard_cliente >= limCli)) o.atrasados++;
+      if (c.gargalo === 'Crítico') o.criticos++;
+    }
+    return Object.values(g).sort((a, b) => b.atrasados - a.atrasados || b.fila - a.fila);
+  },
+});
+
 dash.calc('funil', {
   title: 'Funil de mobilização',
-  description: 'Alcançaram: chegaram pelo menos até a etapa. Na etapa: etapa atual. Parados: na etapa há tantos dias quanto o limite de atenção ou mais.',
+  description: 'Alcançaram: chegaram pelo menos até a etapa. Na etapa: etapa atual. Parados: na etapa e classificados como Atenção, Atrasado ou Crítico no radar de gargalos.',
   inputs: ['colab_f', 'limites'],
   fn: (colab_f, limites) => {
     const lim = Number(((limites && limites[0]) || {}).atencao || 3);
@@ -353,7 +469,7 @@ dash.calc('funil', {
       const alc = a.filter((c) => c.etapa_n >= i + 1).length;
       const at = a.filter((c) => c.etapa_n === i + 1);
       const row = {ordem: i + 1, etapa: e, alcancaram: alc, na_etapa: at.length,
-        parados: at.filter((c) => c.gargalo !== 'Normal' && (c.dias_sem_mov || 0) >= lim).length,
+        parados: at.filter((c) => ['Atenção', 'Atrasado', 'Crítico'].includes(c.gargalo)).length,
         conversao: prev ? alc / prev : null};
       prev = alc;
       return row;
@@ -380,7 +496,7 @@ dash.calc('alertas', {
       if (c.sit_cracha === 'Solicitação atrasada (PAREX)') add(c, 1, 'Treinamento concluído e crachá não solicitado', 'Solicitação prevista para ' + c.prev_solic.split('-').reverse().join('/'), diff(hoje, c.prev_solic));
       if (c.sit_cracha === 'Solicitar hoje (PAREX)') add(c, 2, 'Crachá deve ser solicitado hoje', 'Previsão de solicitação: hoje', 0);
       if (c.resp_cracha === 'Cliente' && c.dias_aguard_cliente >= Number(L.cliente)) add(c, 2, 'Crachá aguardando o cliente há muito tempo', 'Solicitado em ' + c.solic.split('-').reverse().join('/'), c.dias_aguard_cliente);
-      if (c.gargalo === 'Crítico' || c.gargalo === 'Atrasado') add(c, c.gargalo === 'Crítico' ? 1 : 2, 'Sem movimentação recente', c.motivo, c.dias_sem_mov);
+      if (c.gargalo === 'Crítico' || c.gargalo === 'Atrasado') add(c, c.gargalo === 'Crítico' ? 1 : 2, 'Gargalo: ' + (c.resp_pend || 'etapa parada'), c.motivo, c.dias_atraso_etapa != null ? c.dias_atraso_etapa : c.dias_na_etapa != null ? c.dias_na_etapa : c.dias_sem_mov);
       if (c.passagem_solic && !c.dt_compra && c.tipo_mob === 'Com passagem' && diff(hoje, c.passagem_solic) >= 2) add(c, 2, 'Passagem solicitada e não comprada', 'Solicitada em ' + c.passagem_solic.split('-').reverse().join('/'), diff(hoje, c.passagem_solic));
       const falta = [];
       if (c.funcao === 'Sem informação') falta.push('função');
